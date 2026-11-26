@@ -10,7 +10,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT_ROOT))
 from app.services.crypto_service import CryptoService
 
-HOST = '172.17.9.163'
+#HOST = '172.17.9.163'
+HOST = '0.0.0.0'
 PORT = 5000
 
 clients = {}

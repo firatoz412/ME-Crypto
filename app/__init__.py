@@ -2,7 +2,10 @@ from flask import Flask
 from flask_socketio import SocketIO
 import os
 
-socketio = SocketIO(cors_allowed_origins="*", max_http_buffer_size=15 * 1024 * 1024)
+socketio = SocketIO(
+    cors_allowed_origins="*", 
+    max_http_buffer_size=15 * 1024 * 1024,
+    async_mode='threading')
 
 def create_app():
     app = Flask(__name__, 

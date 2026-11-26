@@ -3,12 +3,12 @@ from flask import render_template, Blueprint, request,session
 from flask_socketio import emit,join_room
 
 from app import socketio
-from app.services.crypto_service import CryptoService
-from app.services.manual_crypto_service import ManualCryptoService
+from app.services.handshake_service import HandshakeService
+from app.services.message_service import MessageService
 
 import time
 import traceback
-import os,base64
+import os
 
 main_bp = Blueprint('main', __name__)
 
@@ -55,77 +55,15 @@ def handle_disconnect():
             cursor = conn.cursor()
             cursor.execute('UPDATE users SET is_online = 0 WHERE username = %s', (username,))
             conn.commit()
-            cursor.close()
-            conn.close()
     except Exception as e:
         print(f"Disconnect'te DB güncellenemedi: {e}")
+        
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
-
-
-def init_rsa(state):
-    priv, pub_key, gen_time, pub_size = CryptoService.generate_rsa_keypair()
-    state["priv"] = priv
-    return pub_key, gen_time, pub_size
-
-
-def init_ecc(state):
-    priv, pub_key, gen_time, pub_size = CryptoService.generate_ecc_keypair()
-    state["priv"] = priv
-    return pub_key, gen_time, pub_size
-
-
-def init_dh(state):
-    priv, pub_key, gen_time, pub_size = CryptoService.generate_dh_keypair()
-    state["priv"] = priv
-    return pub_key, gen_time, pub_size
-
-
-def init_kyber(state):
-    priv, pub_key, gen_time, pub_size = CryptoService.generate_kyber_keypair()
-    state["priv"] = priv
-    return pub_key, gen_time, pub_size
-
-
-def finalize_rsa(state, payload):
-    encrypted_key = base64.b64decode(payload, validate=True)
-    return CryptoService.rsa_decrypt_aes_key(state["priv"], encrypted_key)
-
-
-def finalize_ecc(state, payload):
-    client_pub = CryptoService.load_ecc_public_key(
-        base64.b64decode(payload, validate=True)
-    )
-    return CryptoService.ecc_shared_key(state["priv"], client_pub)
-
-
-def finalize_dh(state, payload):
-    client_pub = CryptoService.load_dh_public_key(payload)
-    return CryptoService.dh_shared_key(state["priv"], client_pub)
-
-
-def finalize_kyber(state, payload):
-    ciphertext = base64.b64decode(payload, validate=True)
-    return CryptoService.kyber_decapsulate(state["priv"], ciphertext)
-
-
-HANDSHAKE_METHODS = {
-    "RSA": {
-        "init": init_rsa,
-        "finalize": finalize_rsa,
-    },
-    "ECC": {
-        "init": init_ecc,
-        "finalize": finalize_ecc,
-    },
-    "DH": {
-        "init": init_dh,
-        "finalize": finalize_dh,
-    },
-    "KYBER": {
-        "init": init_kyber,
-        "finalize": finalize_kyber,
-    },
-}
 
 
 def emit_handshake_error(method, message):
@@ -148,7 +86,7 @@ def handle_handshake_event(data):
 
     client = clients.setdefault(sid, {
         "id": f"Kullanici_{sid[:4]}",
-        "aes_key": os.urandom(16),
+        "aes_key": None,
         "secure": False,
         "handshake_state": {},
     })
@@ -158,19 +96,13 @@ def handle_handshake_event(data):
 
     if step == "INIT":
         method = requested_method#mesajlaşma yöntemi
-        handlers = HANDSHAKE_METHODS.get(method)#metot işlemleri için...
-
-        if handlers is None:
-            emit_handshake_error(method, f"Desteklenmeyen yöntem: {method}")
-            return
-
         client["secure"] = False
         state.clear()#önceki handshake bilgilerini clearla (seçilen yöntem,anahtarlar vb..)
         state["t_start"] = time.perf_counter()#zamanı tut
         state["method"] = method#metodu yaz
-
+        
         try:
-            pub_key, gen_time, pub_size = handlers["init"](state)
+            pub_key, gen_time, pub_size = HandshakeService.init_handshake(method, state)
         except Exception as exc:
             state.clear()
             emit_handshake_error(method, str(exc))
@@ -189,29 +121,21 @@ def handle_handshake_event(data):
 
     if step == "FINALIZE":
         method = state.get("method")
-        handlers = HANDSHAKE_METHODS.get(method)
-
-        if handlers is None or "priv" not in state:
-            emit_handshake_error(method, "Aktif handshake bulunamadı; önce INIT gönderin.")
-            return
-
         payload = data.get("payload")
 
         try:
-            aes_key = handlers["finalize"](state, payload)
+            aes_key = HandshakeService.finalize_handshake(method, state, payload)
 
             if len(aes_key) != 16:
                 raise ValueError("AES anahtarı 16 bayt olmalı.")
+            
         except Exception as exc:
             emit_handshake_error(method, str(exc))
             return
 
         client["aes_key"] = aes_key
         client["secure"] = True
-
-        handshake_time = (
-            time.perf_counter() - state["t_start"]
-        ) * 1000
+        handshake_time = (time.perf_counter() - state["t_start"]) * 1000
 
         print(
             f"[✓] [{client_id}] {method} El Sıkışması Bitti: "
@@ -235,7 +159,7 @@ def handle_message(data):
     sid = request.sid
     client_info = clients.get(sid)
     
-    if not client_info:
+    if not client_info or not isinstance(data,dict):
         print(f"[DEBUG HATA] send_message geldi ama kayıtlı istemci yok! SID: {sid}")
         return
     
@@ -250,7 +174,7 @@ def handle_message(data):
     print("\n" + "="*50)
     print(f"[AĞDAN MESAJ GELDİ] Gönderen: {sender_id} | Oda: {room} | Mod: {mode}")
     print(f"[DEBUG KONTROL] İstemci Secure Flag: {is_secure} | AES Anahtarı Mevcut mu?: {has_aes}")
-
+    
     if mode == "UNENCRYPTED":
         print(f"[AÇIK VERİ]: {str(raw_payload)[:80]}")
         socketio.emit('receive_message', {
@@ -264,17 +188,23 @@ def handle_message(data):
             print(f"[HATA] İstemci güvenli tünel kurmamış ama şifreli mesaj gönderiyor! SID: {sid}")
             emit('system_error', {"message": "Güvenli tünel kurulmadan şifreli mesaj gönderilemez"}, to=sid)
             return
-
-        try:
-            ciphertext_b64 = raw_payload.get("ciphertext")
-            print(f"[DEBUG] Alınan Ciphertext (Base64 uzunluğu): {len(ciphertext_b64) if ciphertext_b64 else 'YOK'}")
-            
-            raw = base64.b64decode(ciphertext_b64)
-            t0 = time.perf_counter()
-            
-            # AES Çözme işlemi
-            plain_text = ManualCryptoService.decrypt_message(raw,client_info["aes_key"])
-            dec_ms = (time.perf_counter() - t0) * 1000
+        
+        ciphertext_b64 = raw_payload.get("ciphertext")
+        if not ciphertext_b64:
+            emit('system_error', {"message": "Geçersiz şifreli payload."}, to=sid)
+            return  
+    
+        try:        
+            print(f"[DEBUG] Alınan Ciphertext (Base64 uzunluğu): {len(ciphertext_b64) if ciphertext_b64 else 'YOK'}")  
+            plain_text, dec_ms, target_count = MessageService.encrypted(
+                socketio=socketio,
+                clients=clients,
+                sender_sid=sid,
+                sender_id=sender_id,
+                room=room,
+                sender_aes_key=client_info["aes_key"],
+                ciphertext_b64=ciphertext_b64,
+            )
             
         except Exception as e:
             print(f"[KRİTİK HATA] Sunucu mesajı çözerken patladı: {str(e)}")
@@ -283,39 +213,18 @@ def handle_message(data):
             return
 
         print(f"[SUNUCUDA ÇÖZÜLDÜ (AES-128)] ({dec_ms:.3f} ms): {plain_text[:80]}")
-
-        # Mesajı diğer kullanıcılara iletme
-        target_count = 0
-        for other_sid, other in clients.items():
-            if other_sid == sid or other.get("room") != room:
-                continue
-            if not other.get("secure") or not other.get("aes_key"):
-                print(f"[DEBUG] Hedef client ({other.get('id')}) güvenli değil, atlanıyor.")
-                continue
-                
-            enc = ManualCryptoService.encrypt_message(plain_text,other["aes_key"])
-            socketio.emit('receive_message', {
-                "sender": sender_id,
-                "mode": "ENCRYPTED",
-                "ciphertext": base64.b64encode(enc).decode("utf-8"),
-                "cipher_preview": base64.b64encode(enc[16:]).decode("utf-8")[:20] + "..."
-            }, to=other_sid)
-            target_count += 1
-            
         print(f"[==>] Mesaj {target_count} kişiye başarıyla şifrelenip iletildi.")
-
-    print("="*50)
-    
+        
+    print("----------------------------------------------------") 
 
 @socketio.on('join')
 def handle_join(data):
     sid = request.sid
-    if sid not in clients:
+    if sid not in clients or not isinstance(data,dict):
         return
     
     username = data.get("username")
     room = data.get("room", "genel")
-    
     clients[sid]["id"] = username
     clients[sid]["room"] = room
     join_room(room)
