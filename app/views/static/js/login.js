@@ -8,32 +8,115 @@ window.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    const privatePwdInput = document.getElementById("private-room-password");
+    if (privatePwdInput) {
+        privatePwdInput.addEventListener("keypress", (e) => {
+            if (e.key === "Enter") handleAuthSubmit();
+        });
+    }
+
     checkSession();
 });
 
-//oturumu kontrol etme sayfa yenilenmesine karşı
+function togglePrivateRoomInput() {
+    const roomSelect = document.getElementById("room-select");
+    const wrapper = document.getElementById("private-room-wrapper");
+    if (!roomSelect || !wrapper) return;
+
+    wrapper.style.display = roomSelect.value === "ozel" ? "block" : "none";
+}
+
+function resolveRoomInfo() {
+    const roomSelect = document.getElementById("room-select");
+    const selectedVal = roomSelect ? roomSelect.value : "genel";
+
+    if (selectedVal === "ozel") {
+        const roomPwd = document.getElementById("private-room-password")?.value.trim();
+        if (!roomPwd) {
+            return { error: "Özel odaya katılmak için bir oda şifresi giriniz!" };
+        }
+        const hash = CryptoJS.SHA256(roomPwd).toString().substring(0, 16);
+        return {
+            roomId: "ozel_" + hash,
+            roomLabel: "Özel Oda (Şifreli)"
+        };
+    }
+
+    const label = roomSelect ? roomSelect.options[roomSelect.selectedIndex].text : "Genel Sohbet Odası";
+    return {
+        roomId: selectedVal,
+        roomLabel: label
+    };
+}
+
 function checkSession() {
+    const savedUser = sessionStorage.getItem("crypto_username");
+    const savedRoom = sessionStorage.getItem("crypto_room");
+    const savedRoomLabel = sessionStorage.getItem("crypto_room_label");
+
+    if (savedUser && savedRoom) {
+        oturumuArayuzeYukle(savedUser, savedRoom, savedRoomLabel || savedRoom);
+        return;
+    }
+
     fetch("/api/check-session")
         .then(r => r.json())
         .then(data => {
             if (!data.logged_in) return;
-
-            currentUser.username = data.username;
-            currentUser.room = data.room;
-
-            const displayUser = document.getElementById("display-username");
-            if (displayUser) displayUser.textContent = data.username;
-
-            const avatar = document.getElementById("my-avatar");
-            if (avatar) avatar.textContent = data.username.charAt(0).toUpperCase();
-
-            const modal = document.getElementById("login-modal");
-            if (modal) modal.style.display = "none";
-
-            socket.emit("join", { username: data.username, room: data.room });
-            initiateHandshake(document.getElementById("key-select")?.value || "RSA");
+            oturumuArayuzeYukle(data.username, data.room || "genel", data.room || "genel");
         })
         .catch(() => {});
+}
+
+function oturumuArayuzeYukle(username, roomId, roomLabel) {
+    currentUser.username = username;
+    currentUser.room = roomId;
+
+    const displayUser = document.getElementById("display-username");
+    if (displayUser) displayUser.textContent = username;
+
+    const avatar = document.getElementById("my-avatar");
+    if (avatar) avatar.textContent = username.charAt(0).toUpperCase();
+
+    const profInput = document.getElementById("profile-username-input");
+    if (profInput) profInput.value = username;
+
+    const roomBadge = document.getElementById("current-room-badge");
+    if (roomBadge) roomBadge.textContent = roomLabel || roomId;
+
+    const modal = document.getElementById("login-modal");
+    if (modal) modal.style.display = "none";
+
+    if (typeof loadChatHistory === "function") {
+        loadChatHistory();
+    }
+
+    updateOnlineList([username]);
+
+    const keySel = document.getElementById("key-select");
+    const selectedKey = keySel ? keySel.value : "RSA";
+
+    const baglanVeElSikis = () => {
+        if (typeof window.initiateHandshake !== "function") {
+            setTimeout(baglanVeElSikis, 100);
+            return;
+        }
+
+        socket.once("connect", () => {
+            socket.emit("join", {
+                username: currentUser.username,
+                room: currentUser.room
+            });
+            setTimeout(() => {
+                window.initiateHandshake(selectedKey);
+            }, 200);
+        });
+
+        socket.disconnect();
+        socket.connect();
+    };
+
+    baglanVeElSikis();
 }
 
 function switchAuthTab(mode) {
@@ -82,12 +165,17 @@ async function handleAuthSubmit() {
 async function handleLogin() {
     const username = document.getElementById("username-input")?.value.trim();
     const password = document.getElementById("password-input")?.value.trim();
-    const roomSelect = document.getElementById("room-select");
 
     clearAuthMessages();
 
     if (!username || !password) {
         showAuthMessage("Lütfen kullanıcı adı ve şifre girin!", "error");
+        return;
+    }
+
+    const roomInfo = resolveRoomInfo();
+    if (roomInfo.error) {
+        showAuthMessage(roomInfo.error, "error");
         return;
     }
 
@@ -98,42 +186,17 @@ async function handleLogin() {
             body: JSON.stringify({
                 username,
                 password,
-                room: roomSelect ? roomSelect.value : "genel"
+                room: roomInfo.roomId
             })
         });
         const data = await res.json();
 
         if (data.success) {
-            currentUser.username = username;
-            currentUser.room = roomSelect ? roomSelect.value : "genel";
+            sessionStorage.setItem("crypto_username", username);
+            sessionStorage.setItem("crypto_room", roomInfo.roomId);
+            sessionStorage.setItem("crypto_room_label", roomInfo.roomLabel);
 
-            const displayUser = document.getElementById("display-username");
-            if (displayUser) displayUser.textContent = username;
-
-            const avatar = document.getElementById("my-avatar");
-            if (avatar) avatar.textContent = username.charAt(0).toUpperCase();
-
-            const roomBadge = document.getElementById("current-room-badge");
-            if (roomBadge && roomSelect) roomBadge.textContent = roomSelect.options[roomSelect.selectedIndex].text;
-
-            const profInput = document.getElementById("profile-username-input");
-            if (profInput) profInput.value = username;
-
-            const modal = document.getElementById("login-modal");
-            if (modal) modal.style.display = "none";
-
-            updateOnlineList([currentUser.username]);
-
-            socket.once("connect", () => {
-                socket.emit("join", {
-                    username: currentUser.username,
-                    room: currentUser.room
-                });
-                const keySel = document.getElementById("key-select");
-                initiateHandshake(keySel ? keySel.value : "RSA");
-            });
-            socket.disconnect();
-            socket.connect();
+            oturumuArayuzeYukle(username, roomInfo.roomId, roomInfo.roomLabel);
         } else {
             showAuthMessage(data.message || "Giriş başarısız!", "error");
         }
@@ -142,7 +205,6 @@ async function handleLogin() {
     }
 }
 
-//kayıt ol ve giriş yap
 async function handleRegisterAndLogin() {
     const username = document.getElementById("username-input")?.value.trim();
     const password = document.getElementById("password-input")?.value.trim();
@@ -151,6 +213,12 @@ async function handleRegisterAndLogin() {
 
     if (!username || !password) {
         showAuthMessage("Kayıt için kullanıcı adı ve şifre giriniz!", "error");
+        return;
+    }
+
+    const roomInfo = resolveRoomInfo();
+    if (roomInfo.error) {
+        showAuthMessage(roomInfo.error, "error");
         return;
     }
 
@@ -164,7 +232,7 @@ async function handleRegisterAndLogin() {
 
         if (data.success) {
             showAuthMessage("Hesap oluşturuldu, odaya bağlanılıyor...", "success");
-            setTimeout(() => handleLogin(), 600);
+            setTimeout(() => handleLogin(), 500);
         } else {
             showAuthMessage(data.message || "Kayıt başarısız!", "error");
         }
@@ -174,20 +242,26 @@ async function handleRegisterAndLogin() {
 }
 
 async function logoutUser() {
-    try {
-        const response = await fetch('/api/logout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
-        });
-        const data = await response.json();
+    const activeUser = currentUser.username || sessionStorage.getItem("crypto_username");
+    const roomKey = "chat_history_" + (currentUser.room || sessionStorage.getItem("crypto_room") || "genel");
 
-        if (data.success) {
-            window.location.reload();
-        } else {
-            alert("Çıkış yapılırken bir sorun oluştu.");
-        }
+    sessionStorage.removeItem("crypto_username");
+    sessionStorage.removeItem("crypto_room");
+    sessionStorage.removeItem("crypto_room_label");
+    sessionStorage.removeItem(roomKey);
+
+    try {
+        await fetch('/api/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: activeUser })
+        });
     } catch (error) {
         console.error("Çıkış isteği başarısız:", error);
+    } finally {
+        if (socket && socket.connected) {
+            socket.disconnect();
+        }
         window.location.reload();
     }
 }

@@ -36,13 +36,17 @@
                 <input type="password" id="password-input" placeholder="••••••••" maxlength="32" autocomplete="off" style="width: 100%; box-sizing: border-box; padding-right: 35px;">
                 <i id="toggle-password" class="fa-solid fa-eye-slash" onclick="togglePasswordVisibility()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8; font-size: 14px;"></i>
             </div>
-
             <label for="room-select">Katılınacak Oda</label>
-            <select id="room-select">
+            <select id="room-select" onchange="togglePrivateRoomInput()">
                 <option value="genel">Genel Sohbet Odası</option>
                 <option value="kripto-lab">Kriptoloji Odası</option>
-                <option value="ozel-1">Özel Tünel</option>
+                <option value="ozel">Özel Oda (Şifreli)</option>
             </select>
+
+            <div id="private-room-wrapper" style="display: none; margin-top: 10px;">
+                <label for="private-room-password">Özel Oda Şifresi</label>
+                <input type="password" id="private-room-password" placeholder="özel oda şifresi" maxlength="32" autocomplete="off">
+            </div>
 
             <div id="auth-error-msg" style="display: none; color: #ef4444; font-size: 12px; margin-top: 8px;"></div>
             <div id="auth-success-msg" style="display: none; color: #22c55e; font-size: 12px; margin-top: 8px;"></div>
@@ -190,8 +194,7 @@
     <!-- Uygulama Scripti -->
      <script type="module" src="{{ url_for('static', filename='js/cipher.js') }}"></script>
     <script src="{{ url_for('static', filename='js/basic.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/login.js') }}"></script>
-    
+    <script src="{{ url_for('static', filename='js/login.js') }}?v=3"></script>    
 
     
 
