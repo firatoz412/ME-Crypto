@@ -1,8 +1,7 @@
 //soket bağlantısı, ortak durum, mesajlaşma ve arayüz yardımcıları
 
 const socket = io({
-    transports: ['polling'],
-    upgrade: false
+    transports: ['polling', 'websocket']
 });
 
 let currentUser = {
