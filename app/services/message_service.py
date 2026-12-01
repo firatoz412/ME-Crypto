@@ -5,7 +5,7 @@ from app.services.manual_crypto_service import ManualCryptoService
 
 class MessageService:
     @staticmethod
-    def encrypted(socketio, clients, sender_sid, sender_id, room, sender_aes_key, ciphertext_b64):
+    def encrypted(socketio, clients, sender_sid, sender_id, room, sender_aes_key, ciphertext_b64,msg_id=None):
         
         raw = base64.b64decode(ciphertext_b64, validate=True)
         t0 = time.perf_counter()
@@ -24,10 +24,12 @@ class MessageService:
             socketio.emit(
                 "receive_message",
                 {
+                    "id":msg_id,
                     "sender": sender_id,
                     "mode": "ENCRYPTED",
                     "ciphertext": base64.b64encode(sifreli_mesaj).decode("utf-8"),
                     "cipher_preview": base64.b64encode(sifreli_mesaj[16:]).decode("utf-8")[:20] + "...",
+                    "message_id":msg_id
                 },
                 to=other_sid,
             )

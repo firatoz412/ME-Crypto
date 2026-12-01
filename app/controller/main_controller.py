@@ -13,6 +13,7 @@ import os
 main_bp = Blueprint('main', __name__)
 
 clients = {}
+message_owners = {}
 
 @main_bp.route('/')
 def index():
@@ -170,6 +171,13 @@ def handle_message(data):
     
     mode = data.get("mode")
     raw_payload = data.get("payload")
+    msg_id = data.get("id")
+    
+    if not isinstance(msg_id, str) or not (0 < len(msg_id) <= 64) or msg_id in message_owners:
+        msg_id = None
+    if msg_id:
+        message_owners[msg_id] = {"sender": sender_id, "room": room}
+    
 
     print("\n" + "="*50)
     print(f"[AĞDAN MESAJ GELDİ] Gönderen: {sender_id} | Oda: {room} | Mod: {mode}")
@@ -178,6 +186,7 @@ def handle_message(data):
     if mode == "UNENCRYPTED":
         print(f"[AÇIK VERİ]: {str(raw_payload)[:80]}")
         socketio.emit('receive_message', {
+            "id":msg_id,
             "sender": sender_id,
             "mode": "UNENCRYPTED",
             "text": raw_payload
@@ -204,6 +213,7 @@ def handle_message(data):
                 room=room,
                 sender_aes_key=client_info["aes_key"],
                 ciphertext_b64=ciphertext_b64,
+                msg_id=msg_id,
             )
             
         except Exception as e:
@@ -232,3 +242,27 @@ def handle_join(data):
     users = [c["id"] for c in clients.values() if c.get("room") == room]
     emit('room_users', users, to=room)
     print(f"[+] {username} '{room}' odasına katıldı")
+    
+    
+    
+@socketio.on('delete_message')
+def handle_delete_message(data):
+    sid = request.sid
+    client_info = clients.get(sid)
+    
+    if not client_info or not isinstance(data, dict):
+        return
+
+    msg_id = data.get("id")
+    info = message_owners.get(msg_id)
+    
+    if not info:
+        emit('system_error', {"message": "Mesaj bulunamadı, silinemedi."}, to=sid)
+        return
+
+    if info["sender"] != client_info["id"] or info["room"] != client_info.get("room"):
+        emit('system_error', {"message": "başkasının mesajını silemezsiniz."}, to=sid)
+        return
+
+    socketio.emit('message_deleted', {"id": msg_id}, to=info["room"])
+    message_owners.pop(msg_id, None)

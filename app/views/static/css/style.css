@@ -321,3 +321,36 @@ body {
 .message-bubble.hidden-search {
     display: none !important;
 }
+
+.context-menu {
+    position: fixed;
+    display: none;
+    min-width: 150px;
+    background: #1e293b;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    padding: 4px 0;
+    z-index: 2000;
+}
+.context-menu.show { display: block; }
+.context-menu button {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    border: none;
+    background: none;
+    color: #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    font-size: 14px;
+}
+.context-menu button:hover { background: rgba(255, 255, 255, 0.08); }
+#ctx-delete { color: #ef4444; }
+
+.message-bubble.deleted .deleted-text {
+    font-style: italic;
+    opacity: 0.65;
+    font-size: 14px;
+}
+.message-bubble.deleted .deleted-text i { margin-right: 4px; }

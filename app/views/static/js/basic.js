@@ -109,6 +109,37 @@ socket.on("system_error", (data) => {
     appendSystemMessage(`[X] ${data.message}`);
 });
 
+
+function generateMessageId() {//mesaj id'si silme için
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+socket.on("message_deleted", (data) => {
+    markMessageDeleted(data.id);
+});
+
+function markMessageDeleted(id) {
+    if (!id) return;
+    const bubble = document.querySelector(`.message-bubble[data-id="${CSS.escape(id)}"]`);
+    if (!bubble || bubble.classList.contains("deleted")) return;
+
+    const sender = bubble.querySelector(".msg-sender");
+    const meta = bubble.querySelector(".msg-meta");
+    if (meta) meta.querySelector(".crypto-tag")?.remove();
+
+    bubble.classList.add("deleted");
+    bubble.innerHTML = "";
+    if (sender) bubble.appendChild(sender);
+
+    const note = document.createElement("div");
+    note.className = "deleted-text";
+    note.innerHTML = '<i class="fa-solid fa-ban"></i> Bu mesaj silindi';
+    bubble.appendChild(note);
+
+    if (meta) bubble.appendChild(meta);
+    saveChatHistory();
+}
 // kullanıcı listesini güncelle
 function updateOnlineList(users) {
     const list = document.getElementById("online-users-list");
@@ -134,12 +165,12 @@ function updateOnlineList(users) {
 }
 
 // Mesaj modunu ayarla
-async function transmit(text, plainTag) {
+async function transmit(text, plainTag,id) {
     const mode = document.getElementById("mode-select")?.value || "GUVENLI";
     const keyMethod = document.getElementById("key-select")?.value || currentHandshake.method;
 
     if (mode === "GUVENSIZ") {
-        socket.emit("send_message", { mode: "UNENCRYPTED", payload: text });
+        socket.emit("send_message", { mode: "UNENCRYPTED", payload: text,id });
         return plainTag;
     }
 
@@ -151,7 +182,7 @@ async function transmit(text, plainTag) {
 
     try {
         const ciphertext = await aesEncryptText(text, clientSession.aes_key_bytes);
-        socket.emit("send_message", { mode: "ENCRYPTED", payload: { ciphertext } });
+        socket.emit("send_message", { mode: "ENCRYPTED", payload: { ciphertext },id });
         return keyMethod + " + AES-128";
     } catch (error) {
         console.error("[DEBUG transmit] Şifreleme sırasında kritik hata:", error);
@@ -165,10 +196,11 @@ async function sendMessage() {
     const text = messageInput.value.trim();
     if (!text) return;
 
-    const tag = await transmit(text, "Açık Metin");
+    const id = generateMessageId();
+    const tag = await transmit(text, "Açık Metin",id);
     if (!tag) return;
 
-    renderMyMessage(text, tag);
+    renderMyMessage(text, tag,id);
     messageInput.value = "";
 }
 
@@ -195,10 +227,11 @@ function handleFileUpload(event) {
             file_data: base64Data
         });
 
+        const id = generateMessageId();
         const tag = await transmit(filePayload, "Açık Dosya");
         if (!tag) return;
 
-        renderMyMedia(file.name, base64Data, isImage, tag);
+        renderMyMedia(file.name, base64Data, isImage, tag,id);
     };
 
     reader.readAsDataURL(file);
@@ -216,11 +249,12 @@ function checkIfImage(fileName, fileType = "") {
 }
 
 //mesajı renderla yani ekranda göster, yaz
-function renderMyMessage(text, tagText) {
+function renderMyMessage(text, tagText,id) {
     const container = document.getElementById("messages-container");
     if (!container) return;
     const msgDiv = document.createElement("div");
     msgDiv.className = "message-bubble out";
+    if(id) msgDiv.dataset.id = id;
 
     msgDiv.innerHTML = `
         <span class="msg-sender">Sen</span>
@@ -255,13 +289,14 @@ function buildMediaHtml(fileName, dataUrl, isImage) {
 }
 
 //medyayı renderla
-function renderMyMedia(fileName, base64Data, isImage, tagText) {
+function renderMyMedia(fileName, base64Data, isImage, tagText,id) {
     if (!isSafeDataUrl(base64Data)) return;   // XSS koruması
 
     const container = document.getElementById("messages-container");
     if (!container) return;
     const msgDiv = document.createElement("div");
     msgDiv.className = "message-bubble out";
+    if (id) msgDiv.dataset.id = id;
 
     msgDiv.innerHTML = `
         <span class="msg-sender">Sen</span>
@@ -282,6 +317,7 @@ async function renderIncomingMessage(data) {
     if (!container) return;
     const msgDiv = document.createElement("div");
     msgDiv.className = "message-bubble in";
+    if (data.id) msgDiv.dataset.id = data.id;
 
     const isEncrypted = data.mode === "ENCRYPTED";
     let displayText = data.text;
@@ -422,3 +458,91 @@ function loadChatHistory() {
         container.scrollTop = container.scrollHeight;
     }
 }
+
+//mesajın üzerine gelince açılan menü
+(function () {
+    const container = document.getElementById("messages-container");
+    const menu = document.getElementById("context-menu");
+    if (!container || !menu) return;
+
+    let selectedBubble = null;
+
+    function openMenu(x, y, bubble) {
+        selectedBubble = bubble;
+        const isDeleted = bubble.classList.contains("deleted");
+        const canDelete = bubble.classList.contains("out") && bubble.dataset.id && !isDeleted;
+
+        document.getElementById("ctx-copy").style.display = isDeleted ? "none" : "block";
+        document.getElementById("ctx-delete").style.display = canDelete ? "block" : "none";
+
+        if (isDeleted) { return; }//mesaj silimişse menü yok..
+
+        menu.classList.add("show");
+
+        const w = menu.offsetWidth;
+        const h = menu.offsetHeight;
+
+        menu.style.left = Math.min(x, window.innerWidth - w - 8) + "px";
+        menu.style.top = Math.min(y, window.innerHeight - h - 8) + "px";
+    }
+
+    function closeMenu() {
+        menu.classList.remove("show");
+        selectedBubble = null;
+    }
+
+    function getBubbleText(bubble) {
+        //sadece dosya adı
+        const fileLink = bubble.querySelector("a[download]");
+        if (fileLink) return fileLink.getAttribute("download");
+
+        const clone = bubble.cloneNode(true);
+        clone.querySelectorAll(".msg-sender, .msg-meta").forEach(el => el.remove());
+        return clone.textContent.trim();
+    }
+
+    async function copyText(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch (err) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+        }
+    }
+
+    //sağ tık
+    container.addEventListener("contextmenu", (e) => {
+        const bubble = e.target.closest(".message-bubble");
+        if (!bubble) return;
+        e.preventDefault();
+        openMenu(e.clientX, e.clientY, bubble);
+    });
+
+
+    let pressTimer;//telefon için
+    container.addEventListener("touchstart", (e) => {
+        const bubble = e.target.closest(".message-bubble");
+        if (!bubble) return;
+        const t = e.touches[0];
+        pressTimer = setTimeout(() => openMenu(t.clientX, t.clientY, bubble), 500);
+    }, { passive: true });
+    container.addEventListener("touchend", () => clearTimeout(pressTimer));
+    container.addEventListener("touchmove", () => clearTimeout(pressTimer));
+
+    
+    document.addEventListener("click", closeMenu);
+    container.addEventListener("scroll", closeMenu);
+    document.addEventListener("keydown", (e) => {if (e.key === "Escape") closeMenu();});
+    document.getElementById("ctx-copy").addEventListener("click", () => {if (selectedBubble) copyText(getBubbleText(selectedBubble));});
+        
+    document.getElementById("ctx-delete").addEventListener("click", () => {
+         if (!selectedBubble || !selectedBubble.dataset.id) return;
+         socket.emit("delete_message", { id: selectedBubble.dataset.id });
+    });
+})();
