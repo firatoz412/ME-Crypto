@@ -25,7 +25,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const inputMessage = document.getElementById("message-input");
     if (inputMessage) {
         inputMessage.addEventListener("keypress", (e) => {
-            if (e.key === "Enter") sendMessage();//entera bastım mı mesaj gönder
+            if (e.key === "Enter") sendMessage(); //entera bastım mı mesaj gönder
         });
     }
 
@@ -51,7 +51,7 @@ window.addEventListener("DOMContentLoaded", () => {
         };
     }
 
-    //anahtar yöntemi seç,rsa,dh,ecc,kyber 
+    //anahtar yöntemi seç, rsa, dh, ecc, kyber 
     const keySelect = document.getElementById("key-select");
     if (keySelect) {
         keySelect.addEventListener("change", (e) => {
@@ -59,7 +59,7 @@ window.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    //mesaj gönderme moduun seç güvenli ya da güvensiz mod
+    //mesaj gönderme modunu seç güvenli ya da güvensiz mod
     const modeSelect = document.getElementById("mode-select");
     if (modeSelect) {
         modeSelect.addEventListener("change", (e) => {
@@ -73,14 +73,13 @@ window.addEventListener("DOMContentLoaded", () => {
 
 //socket eventları
 socket.on("connect", () => {
-    //bağlantı durumu
     const status = document.getElementById("connection-status");
     if (status) {
         status.textContent = "Bağlandı (Çevrimiçi)";
         status.style.color = "#22c55e";
     }
 });
-//bağlantı durumu
+
 socket.on("disconnect", () => {
     const status = document.getElementById("connection-status");
     if (status) {
@@ -88,7 +87,6 @@ socket.on("disconnect", () => {
         status.style.color = "#ef4444";
     }
 });
-
 
 socket.on("connection_response", (data) => {
     currentUser.sid = data.client_id;
@@ -111,63 +109,49 @@ socket.on("system_error", (data) => {
     appendSystemMessage(`[X] ${data.message}`);
 });
 
-
-//kulanıcı listesini güncelle
+// kullanıcı listesini güncelle
 function updateOnlineList(users) {
     const list = document.getElementById("online-users-list");
-    const count = document.getElementById("user-count");//user sayısı
+    const count = document.getElementById("user-count");
     if (!list) return;
 
     if (!Array.isArray(users) || users.length === 0) {
         users = [currentUser.username || "Siz"];
     }
 
-    //sol panele kulanıcıları yazdır.
+    // Tekrar eden kullanıcı adlarını temizle
+    const uniqueUsers = [...new Set(users)];
+
     list.innerHTML = "";
-    users.forEach(u => {
+    uniqueUsers.forEach(u => {
         const isMe = u === currentUser.username;
         const li = document.createElement("li");
         li.innerHTML = `<i class="fa-solid fa-circle" style="color: #22c55e; font-size: 8px;"></i> ${escapeHtml(u)} ${isMe ? '(Sen)' : ''}`;
         list.appendChild(li);
     });
 
-    if (count) count.textContent = users.length;
+    if (count) count.textContent = uniqueUsers.length;
 }
 
-//Mesajı modunu ayarla
-// Mesajı modunu ayarla
+// Mesaj modunu ayarla
 async function transmit(text, plainTag) {
     const mode = document.getElementById("mode-select")?.value || "GUVENLI";
     const keyMethod = document.getElementById("key-select")?.value || currentHandshake.method;
 
-    
-    if (!clientSession?.aes_key_bytes || currentHandshake.status !== "SECURE") {
-        appendSystemMessage("[!] Güvenli tünel henüz kuruluyor, birkaç saniye bekleyin.");
-        return null;
-    }
-
-    console.log("[DEBUG transmit] Seçilen Mod:", mode);
-    console.log("[DEBUG transmit] Seçilen Anahtar Yöntemi:", keyMethod);
-    console.log("[DEBUG transmit] clientSession durumu:", clientSession);
-
     if (mode === "GUVENSIZ") {
-        console.log("[DEBUG transmit] Güvensiz modda mesaj gönderiliyor...");
         socket.emit("send_message", { mode: "UNENCRYPTED", payload: text });
         return plainTag;
     }
 
     // Güvenli mod kontrolü
-    if (!clientSession || !clientSession.aes_key_bytes) {
-        console.warn("[DEBUG transmit] HATA: clientSession.aes_key_bytes boş veya tanımlı değil!");
-        appendSystemMessage("[!] Güvenli tünel henüz kurulmadı. Anahtar yöntemi seçiniz.");
+    if (!clientSession || !clientSession.aes_key_bytes || currentHandshake.status !== "SECURE") {
+        appendSystemMessage("[!] Güvenli tünel henüz kurulmadı. Anahtar yöntemi seçiniz veya birkaç saniye bekleyin.");
         return null;
     }
 
     try {
-        console.log("[DEBUG transmit] Mesaj şifreleniyor, AES anahtar uzunluğu:", clientSession.aes_key_bytes.length);
         const ciphertext = await aesEncryptText(text, clientSession.aes_key_bytes);
         socket.emit("send_message", { mode: "ENCRYPTED", payload: { ciphertext } });
-        console.log("[DEBUG transmit] Şifreli mesaj başarıyla sunucuya gönderildi.");
         return keyMethod + " + AES-128";
     } catch (error) {
         console.error("[DEBUG transmit] Şifreleme sırasında kritik hata:", error);
@@ -175,6 +159,7 @@ async function transmit(text, plainTag) {
         return null;
     }
 }
+
 async function sendMessage() {
     const messageInput = document.getElementById("message-input");
     const text = messageInput.value.trim();
@@ -186,7 +171,6 @@ async function sendMessage() {
     renderMyMessage(text, tag);
     messageInput.value = "";
 }
-
 
 //en fazla 5mb lik dosyaya izin var...
 function handleFileUpload(event) {
@@ -248,6 +232,7 @@ function renderMyMessage(text, tagText) {
     `;
     container.appendChild(msgDiv);
     container.scrollTop = container.scrollHeight;
+    saveChatHistory();
 }
 
 function buildMediaHtml(fileName, dataUrl, isImage) {
@@ -288,6 +273,7 @@ function renderMyMedia(fileName, base64Data, isImage, tagText) {
     `;
     container.appendChild(msgDiv);
     container.scrollTop = container.scrollHeight;
+    saveChatHistory();
 }
 
 //gelen mesajı renderla
@@ -345,6 +331,7 @@ async function renderIncomingMessage(data) {
 
     container.appendChild(msgDiv);
     container.scrollTop = container.scrollHeight;
+    saveChatHistory();
 }
 
 function appendSystemMessage(text) {
@@ -384,6 +371,7 @@ function clearChatHistory() {
     const container = document.getElementById("messages-container");
     if (container) {
         container.innerHTML = `<div class="system-message"><span>Sohbet geçmişi temizlendi.</span></div>`;
+        saveChatHistory();
     }
 }
 
@@ -414,4 +402,23 @@ function escapeHtml(text) {
 function isSafeDataUrl(url) {
     return typeof url === "string" &&
         /^data:(image\/[a-z0-9.+-]+|application\/pdf|text\/plain)(;charset=[a-z0-9-]+)?;base64,[A-Za-z0-9+/=]+$/i.test(url);
+}
+
+// Oturum boyunca mesaj geçmişini koruma (sessionStorage)
+function saveChatHistory() {
+    const container = document.getElementById("messages-container");
+    if (!container) return;
+    const roomKey = "chat_history_" + (currentUser.room || "genel");
+    sessionStorage.setItem(roomKey, container.innerHTML);
+}
+
+function loadChatHistory() {
+    const container = document.getElementById("messages-container");
+    if (!container) return;
+    const roomKey = "chat_history_" + (currentUser.room || "genel");
+    const savedHtml = sessionStorage.getItem(roomKey);
+    if (savedHtml) {
+        container.innerHTML = savedHtml;
+        container.scrollTop = container.scrollHeight;
+    }
 }
