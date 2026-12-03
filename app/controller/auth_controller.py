@@ -152,5 +152,45 @@ def check_session():
         return jsonify({'logged_in': False}), 200
 
 
+@auth_bp.route('/api/update-username', methods=['POST'])
+def update_username():
+    old_username = session.get('username')
+    if not old_username:
+        return jsonify({'success': False, 'message': 'Aktif oturum bulunamadı.'}), 401
+
+    data = request.get_json() or {}
+    new_username = data.get('new_username', '').strip()
+
+    if len(new_username) < 3:
+        return jsonify({'success': False, 'message': 'Kullanıcı adı en az 3 karakter olmalıdır.'}), 400
+
+    if new_username == old_username:
+        return jsonify({'success': True, 'username': new_username}), 200
+
+    conn = None
+    cursor = None
+    try:
+        conn = vt()
+        if not conn:
+            return jsonify({'success': False, 'message': 'Veritabanı bağlantısı kurulamadı.'}), 500
+
+        cursor = conn.cursor()
+        cursor.execute('UPDATE users SET username = %s WHERE username = %s', (new_username, old_username))
+        conn.commit()
+
+        session['username'] = new_username
+        return jsonify({'success': True, 'username': new_username, 'message': 'Kullanıcı adı güncellendi.'}), 200
+
+    except Error as err:
+        if err.errno == 1062:
+            return jsonify({'success': False, 'message': 'Bu kullanıcı adı zaten alınmış.'}), 409
+        return jsonify({'success': False, 'message': f'Veritabanı hatası: {str(err)}'}), 500
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Hata oluştu: {str(e)}'}), 500
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
     
     
