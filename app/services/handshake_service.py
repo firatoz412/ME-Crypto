@@ -1,11 +1,12 @@
 import base64
 from app.services.crypto_service import CryptoService
-
+from app.services.rsa_service.rsa import RsaService as rsa
+ 
 
 class HandshakeService:
     @staticmethod
     def _init_rsa(state):
-        priv, pub_key, gen_time, pub_size = CryptoService.generate_rsa_keypair()
+        priv, pub_key, gen_time, pub_size = rsa.generate_keypair()
         state["priv"] = priv
         return pub_key, gen_time, pub_size
 
@@ -30,8 +31,7 @@ class HandshakeService:
     @staticmethod
     def _finalize_rsa(state, payload):
         encrypted_key = base64.b64decode(payload, validate=True)
-        return CryptoService.rsa_decrypt_aes_key(state["priv"], encrypted_key)
-
+        return rsa.decrypt_aes_key(state["priv"], encrypted_key)
     @staticmethod
     def _finalize_ecc(state, payload):
         client_pub = CryptoService.load_ecc_public_key(
