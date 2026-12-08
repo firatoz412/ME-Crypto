@@ -80,6 +80,20 @@ class RsaService:
     @staticmethod
     def _xor(a, b):
         return bytes(x ^ y for x, y in zip(a, b))
+    
+    @classmethod
+    def _oaep_encode(cls, msg, k):
+        h = cls.HLEN
+        if len(msg) > k - 2 * h - 2:
+            raise ValueError("Mesaj RSA-OAEP için çok uzun")
+        l_hash = hashlib.sha1(b"").digest()
+        ps = b"\x00" * (k - len(msg) - 2 * h - 2)
+        db = l_hash + ps + b"\x01" + msg
+        seed = os.urandom(h)
+        masked_db = cls._xor(db, cls._mgf1(seed, k - h - 1))
+        masked_seed = cls._xor(seed, cls._mgf1(masked_db, h))
+        return b"\x00" + masked_seed + masked_db
+    
 
     @classmethod
     def _oaep_decode(cls, em, k):
@@ -109,6 +123,16 @@ class RsaService:
         pub_key = f"{n:x}:{cls.E:x}"
         gen_time = (time.perf_counter() - start) * 1000
         return {"n": n, "d": d}, pub_key, gen_time, len(pub_key.encode("utf-8"))
+    
+    
+    @classmethod
+    def encrypt_aes_key(cls, public_key: str, aes_key: bytes) -> bytes:
+        n_hex, e_hex = public_key.split(":")
+        n, e = int(n_hex, 16), int(e_hex, 16)
+        k = (n.bit_length() + 7) // 8
+        em = cls._oaep_encode(aes_key, k)
+        c = pow(int.from_bytes(em, "big"), e, n)   # c = m^e mod n
+        return c.to_bytes(k, "big")
 
     @classmethod
     def decrypt_aes_key(cls, private_key, encrypted_key: bytes) -> bytes:

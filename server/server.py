@@ -12,6 +12,7 @@ sys.path.append(str(PROJECT_ROOT))
 
 from app.services.crypto_service import CryptoService
 from app.services.rsa_service.rsa import RsaService as rsa
+from app.services.dh_service.dh import DhService as dh
 
 #HOST = '172.17.9.163'
 HOST = '0.0.0.0'
@@ -44,7 +45,7 @@ def handle_handshake(conn, packet):
         elif method == "ECC":
             priv, pub, t, sz = CryptoService.generate_ecc_keypair()
         elif method == "DH":
-            priv, pub, t, sz = CryptoService.generate_dh_keypair()
+            priv, pub, t, sz = dh.generate_keypair()
         elif method == "KYBER":
             priv, pub, t, sz = CryptoService.generate_kyber_keypair()
 
@@ -65,7 +66,7 @@ def handle_handshake(conn, packet):
         elif method == "ECC":
             clients[conn]["aes_key"] = CryptoService.ecc_shared_key(state["priv"], payload)
         elif method == "DH":
-            clients[conn]["aes_key"] = CryptoService.dh_shared_key(state["priv"], payload)
+            clients[conn]["aes_key"] = dh.shared_key(state["priv"], payload)
         elif method == "KYBER":
             # HATA DÜZELTME 2: Doğru fonksiyon adı 'kyber_decapsulate' kullanıldı
             clients[conn]["aes_key"] = CryptoService.kyber_decapsulate(state["priv"], payload)

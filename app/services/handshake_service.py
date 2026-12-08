@@ -1,6 +1,8 @@
 import base64
 from app.services.crypto_service import CryptoService
+
 from app.services.rsa_service.rsa import RsaService as rsa
+from app.services.dh_service.dh import DhService as dh
  
 
 class HandshakeService:
@@ -18,7 +20,7 @@ class HandshakeService:
 
     @staticmethod
     def _init_dh(state):
-        priv, pub_key, gen_time, pub_size = CryptoService.generate_dh_keypair()
+        priv, pub_key, gen_time, pub_size = dh.generate_keypair()
         state["priv"] = priv
         return pub_key, gen_time, pub_size
 
@@ -32,6 +34,7 @@ class HandshakeService:
     def _finalize_rsa(state, payload):
         encrypted_key = base64.b64decode(payload, validate=True)
         return rsa.decrypt_aes_key(state["priv"], encrypted_key)
+    
     @staticmethod
     def _finalize_ecc(state, payload):
         client_pub = CryptoService.load_ecc_public_key(
@@ -41,8 +44,8 @@ class HandshakeService:
 
     @staticmethod
     def _finalize_dh(state, payload):
-        client_pub = CryptoService.load_dh_public_key(payload)
-        return CryptoService.dh_shared_key(state["priv"], client_pub)
+        client_pub = dh.load_public_key(payload)
+        return dh.shared_key(state["priv"], client_pub)
 
     @staticmethod
     def _finalize_kyber(state, payload):
