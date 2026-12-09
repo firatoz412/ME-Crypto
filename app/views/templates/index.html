@@ -73,7 +73,7 @@
             </div>
             <div class="modal-body">
                 <label>Kullanıcı Adı</label>
-                <input type="text" id="profile-username-input" value="" readonly style="opacity: 0.7;">
+                <input type="text" id="profile-username-input" value="" maxlength="20" ;>
                 
                 <label>İstemci Kimliği (Session ID)</label>
                 <input type="text" id="profile-session-id" value="" readonly style="opacity: 0.5;">
@@ -200,7 +200,7 @@
     <!-- Uygulama Scripti -->
      <script src="{{ url_for('static', filename='js/manual_aes.js') }}"></script>
      <script type="module" src="{{ url_for('static', filename='js/cipher.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/basic.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/basic.js') }}?v=2"></script>
     <script src="{{ url_for('static', filename='js/login.js') }}?v=3"></script>    
 
     
