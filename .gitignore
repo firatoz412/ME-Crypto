@@ -1,0 +1,6 @@
+.vscode/
+__pycache__/
+*.py[cod]
+.env
+node_modules/
+proje_yapisi.txt

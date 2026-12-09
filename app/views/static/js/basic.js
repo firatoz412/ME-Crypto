@@ -387,6 +387,8 @@ function getCurrentTime() {
 
 function openProfileModal() {
     const m = document.getElementById("profile-modal");
+    const usernameInput = document.getElementById("profile-username-input");
+    if (usernameInput) usernameInput.value = currentUser.username || "";
     if (m) m.style.display = "flex";
 }
 
@@ -395,7 +397,39 @@ function closeProfileModal() {
     if (m) m.style.display = "none";
 }
 
-function saveProfileSettings() {
+async function saveProfileSettings() {
+    const newUsername = document.getElementById("profile-username-input")?.value.trim();
+    if (newUsername && newUsername !== currentUser.username) {
+        try {
+            const res = await fetch("/api/update-username", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ new_username: newUsername })
+            });
+            const data = await res.json();
+
+            if (!data.success) {
+                alert(data.message || "Kullanıcı adı güncellenemedi!");
+                return;
+            }
+
+        currentUser.username = newUsername;
+        sessionStorage.setItem("crypto_username", newUsername);
+
+        const displayUsername = document.getElementById("display-username");
+        if (displayUsername) displayUsername.textContent = newUsername;
+
+        const avatar = document.getElementById("my-avatar");
+        if (avatar) avatar.textContent = newUsername.charAt(0).toUpperCase();
+
+        // Sunucudaki ve odadaki kullanıcı listesini de güncelle
+        socket.emit("join", { username: newUsername, room: currentUser.room || "genel" });
+        appendSystemMessage(`[i] Kullanıcı adınız "${newUsername}" olarak güncellendi.`);
+    } catch (err) {
+            alert("Sunucuya bağlanılamadı!");
+            return;
+        }
+    }
     const defaultKey = document.getElementById("profile-default-key")?.value || "RSA";
     const keySelect = document.getElementById("key-select");
     if (keySelect) keySelect.value = defaultKey;
