@@ -79,9 +79,7 @@ function scalarMul(k, pt) {
 
 function generatePrivateKey() {
     const raw = new Uint8Array(32);
-    for (let i = 0; i < raw.length; i++) {
-        raw[i] = Math.floor(Math.random() * 256);
-    }
+    crypto.getRandomValues(raw);
     return (bytesToBig(raw) % (N - 1n)) + 1n;
 }
 

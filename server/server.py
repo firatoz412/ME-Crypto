@@ -13,6 +13,7 @@ sys.path.append(str(PROJECT_ROOT))
 from app.services.crypto_service import CryptoService
 from app.services.rsa_service.rsa import RsaService as rsa
 from app.services.dh_service.dh import DhService as dh
+from app.services.ecc_service.ecc import EccService as ecc
 
 #HOST = '172.17.9.163'
 HOST = '0.0.0.0'
@@ -43,7 +44,7 @@ def handle_handshake(conn, packet):
         if method == "RSA":
             priv, pub, t, sz = rsa.generate_keypair()
         elif method == "ECC":
-            priv, pub, t, sz = CryptoService.generate_ecc_keypair()
+            priv, pub, t, sz = ecc.generate_ecc_keypair()
         elif method == "DH":
             priv, pub, t, sz = dh.generate_keypair()
         elif method == "KYBER":
@@ -64,7 +65,7 @@ def handle_handshake(conn, packet):
             cipher_bytes = base64.b64decode(payload)
             clients[conn]["aes_key"] = rsa.decrypt_aes_key(state["priv"], cipher_bytes)
         elif method == "ECC":
-            clients[conn]["aes_key"] = CryptoService.ecc_shared_key(state["priv"], payload)
+            clients[conn]["aes_key"] = ecc.ecc_shared_key(state["priv"], payload)
         elif method == "DH":
             clients[conn]["aes_key"] = dh.shared_key(state["priv"], payload)
         elif method == "KYBER":
