@@ -4,6 +4,7 @@ from app.services.manual_crypto_service import ManualCryptoService
 
 from app.services.rsa_service.rsa import RsaService as rsa
 from app.services.dh_service.dh import DhService as dh
+from app.services.ecc_service.ecc import EccService as ecc
  
 
 class HandshakeService:
@@ -15,7 +16,7 @@ class HandshakeService:
 
     @staticmethod
     def _init_ecc(state):
-        priv, pub_key, gen_time, pub_size = CryptoService.generate_ecc_keypair()
+        priv, pub_key, gen_time, pub_size = ecc.generate_ecc_keypair()
         state["priv"] = priv
         return pub_key, gen_time, pub_size
 
@@ -38,10 +39,10 @@ class HandshakeService:
     
     @staticmethod
     def _finalize_ecc(state, payload):
-        client_pub = CryptoService.load_ecc_public_key(
+        client_pub = ecc.load_ecc_public_key(
             base64.b64decode(payload, validate=True)
         )
-        return ManualCryptoService.ecc_shared_key(state["priv"], client_pub)
+        return ecc.ecc_shared_key(state["priv"], client_pub)
 
     @staticmethod
     def _finalize_dh(state, payload):

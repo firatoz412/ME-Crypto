@@ -13,37 +13,9 @@ from pqcrypto.kem import ml_kem_768
 
 
 class CryptoService:
-        
-
-    #ecc/edhc
-    @staticmethod
-    def generate_ecc_keypair():
-        
-        start_time = time.perf_counter()
-        private_key = ECC.generate(curve='P-256')
-        public_key  = private_key.public_key()
-        pub_pem = public_key.export_key(format='PEM')
-            
-        gen_time = (time.perf_counter() - start_time)*1000
-        pub_size = len(pub_pem.encode('utf-8'))
-        
-        return private_key,pub_pem,gen_time,pub_size
 
 
-    @staticmethod
-    def load_ecc_public_key(pem):
-        return ECC.import_key(pem)
-    
-
-    @staticmethod
-    def ecc_shared_key(private_key,public_key) -> bytes:
-        shared_point = private_key.d * public_key.pointQ
-        shared_secret = int(shared_point.x).to_bytes(32,byteorder='big')
-        aes_key = HKDF(shared_secret,16, b'',SHA256)
-        return aes_key#private key + ecc public key = aes anahtarı
-
-
-    #kyber
+    #kyber manuel şekilde yazılacak.
     @staticmethod#priv(secret), pub_b64, gen_time, pub_size
     def generate_kyber_keypair():
         start_time = time.perf_counter()

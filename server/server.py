@@ -15,6 +15,8 @@ from app.services.rsa_service.rsa import RsaService as rsa
 from app.services.dh_service.dh import DhService as dh
 from app.services.ecc_service.ecc import EccService as ecc
 
+from app.services.manual_crypto_service import ManualCryptoService as mcs
+
 #HOST = '172.17.9.163'
 HOST = '0.0.0.0'
 PORT = 5000
@@ -69,7 +71,7 @@ def handle_handshake(conn, packet):
         elif method == "DH":
             clients[conn]["aes_key"] = dh.shared_key(state["priv"], payload)
         elif method == "KYBER":
-            # HATA DÜZELTME 2: Doğru fonksiyon adı 'kyber_decapsulate' kullanıldı
+            #manuel ml_kem yazınca importu çağırıcam
             clients[conn]["aes_key"] = CryptoService.kyber_decapsulate(state["priv"], payload)
 
         total_t = (time.perf_counter() - state.get("t_start", time.perf_counter())) * 1000
@@ -111,13 +113,21 @@ def handle_client(conn, addr):
                         continue
 
                     # Mesajı çöz ve diğer istemcilere onların anahtarıyla şifreleyip ilet
-                    plain = CryptoService.aes_decrypt(sender_key, packet["payload"])
+                    plain = mcs.decrypt_message( 
+                            base64.b64decode(packet["payload"], validate=True),
+                            sender_key,
+                            )
                     with client_lock:
                         for oc in [c for c in clients if c != conn]:
                             target_key = clients[oc]["aes_key"]
                             if target_key:
-                                re_enc = CryptoService.aes_encrypt(target_key, plain)
-                                out = {"type": "TEXT", "mode": "ENCRYPTED", "sender": client_id, "payload": re_enc}
+                                re_enc = mcs.encrypt_message(plain, target_key)
+                                out = {
+                                    "type": "TEXT", 
+                                    "mode": "ENCRYPTED",
+                                    "sender": client_id,
+                                    "payload": base64.b64encode(re_enc).decode("utf-8"),#json byte taşımaz.
+                                    }
                                 oc.sendall((json.dumps(out) + "\n").encode('utf-8'))
     except Exception:
         pass
