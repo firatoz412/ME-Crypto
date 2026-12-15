@@ -10,10 +10,23 @@ import time
 import traceback
 import os
 
+from app.services.test_service.rsa_test import RsaTestService
+from app.services.test_service.ecc_test import ECCTestService
+from app.services.test_service.dh_test import DHTestService
+from app.services.test_service.kyber_test import KyberTestService
+
 main_bp = Blueprint('main', __name__)
 
 clients = {}
 message_owners = {}
+
+#ölçümler
+METRICS = {
+    "RSA": RsaTestService(),
+    "ECC": ECCTestService(),
+    "DH": DHTestService(),
+    "KYBER": KyberTestService(),
+}
 
 @main_bp.route('/')
 def index():
@@ -101,7 +114,6 @@ def handle_handshake_event(data):
         state.clear()#önceki handshake bilgilerini clearla (seçilen yöntem,anahtarlar vb..)
         state["t_start"] = time.perf_counter()#zamanı tut
         state["method"] = method#metodu yaz
-        
         try:
             pub_key, gen_time, pub_size = HandshakeService.init_handshake(method, state)
         except Exception as exc:
@@ -109,6 +121,10 @@ def handle_handshake_event(data):
             emit_handshake_error(method, str(exc))
             return
 
+        #ölçümler için
+        state["pub_key"] = pub_key
+        state["gen_time_ms"] = gen_time
+                
         emit("handshake_response", {#emit=iştemciye mesaj gönder
             "method": method,
             "step": "SERVER_PUB",
@@ -141,6 +157,14 @@ def handle_handshake_event(data):
         print(
             f"[✓] [{client_id}] {method} El Sıkışması Bitti: "
             f"{handshake_time:.2f} ms"
+        )
+        
+        #ölçümler
+        METRICS[method].save(
+            keygen_ms=state["gen_time_ms"],
+            handshake_ms=handshake_time,
+            server_public_key=state["pub_key"],
+            client_payload=payload,
         )
 
         emit("handshake_response", {

@@ -2,7 +2,7 @@ import { bytesToB64, b64ToBytes } from "./crypto_utils.js";
 import { rsaHandshake } from "./rsa_client.js";
 import { dhHandshake } from "./dh_client.js";
 import { eccHandshake } from "./ecc_client.js";
-import { kyberHandshake } from "./kyber_client.js";
+import { kyberHandshake } from "./kyber_client.bundle.js";
 
 const HANDSHAKE_HANDLERS = {
     RSA: rsaHandshake,

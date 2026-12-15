@@ -10,10 +10,11 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT_ROOT))
 
-from app.services.crypto_service import CryptoService
 from app.services.rsa_service.rsa import RsaService as rsa
 from app.services.dh_service.dh import DhService as dh
 from app.services.ecc_service.ecc import EccService as ecc
+from app.services.ml_kem_service.kyber import MLKemService as mlkem
+
 
 from app.services.manual_crypto_service import ManualCryptoService as mcs
 
@@ -50,7 +51,7 @@ def handle_handshake(conn, packet):
         elif method == "DH":
             priv, pub, t, sz = dh.generate_keypair()
         elif method == "KYBER":
-            priv, pub, t, sz = CryptoService.generate_kyber_keypair()
+            priv,pub,t,sz = mlkem.generate_kyber_keypair()
 
         state["priv"] = priv
         resp = {
@@ -71,8 +72,8 @@ def handle_handshake(conn, packet):
         elif method == "DH":
             clients[conn]["aes_key"] = dh.shared_key(state["priv"], payload)
         elif method == "KYBER":
-            #manuel ml_kem yazınca importu çağırıcam
-            clients[conn]["aes_key"] = CryptoService.kyber_decapsulate(state["priv"], payload)
+            ciphertext = base64.b64decode(payload, validate=True)
+            clients[conn]["aes_key"] = mlkem.kyber_decapsulate(state["priv"], ciphertext)
 
         total_t = (time.perf_counter() - state.get("t_start", time.perf_counter())) * 1000
         resp = {

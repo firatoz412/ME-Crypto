@@ -1,11 +1,8 @@
 import base64
-from app.services.crypto_service import CryptoService
-from app.services.manual_crypto_service import ManualCryptoService
-
 from app.services.rsa_service.rsa import RsaService as rsa
 from app.services.dh_service.dh import DhService as dh
 from app.services.ecc_service.ecc import EccService as ecc
- 
+from app.services.ml_kem_service.kyber import MLKemService as mlkem
 
 class HandshakeService:
     @staticmethod
@@ -28,9 +25,9 @@ class HandshakeService:
 
     @staticmethod
     def _init_kyber(state):
-        priv, pub_key, gen_time, pub_size = CryptoService.generate_kyber_keypair()
+        priv, pub_b64, gen_time, pub_size = mlkem.generate_kyber_keypair()
         state["priv"] = priv
-        return pub_key, gen_time, pub_size
+        return pub_b64, gen_time, pub_size
 
     @staticmethod
     def _finalize_rsa(state, payload):
@@ -52,9 +49,7 @@ class HandshakeService:
     @staticmethod
     def _finalize_kyber(state, payload):
         ciphertext = base64.b64decode(payload, validate=True)
-        from pqcrypto.kem import ml_kem_768
-        shared_secret = ml_kem_768.decaps(state["priv"], ciphertext)
-        return ManualCryptoService.kyber_shared_to_aes(shared_secret)
+        return mlkem.kyber_decapsulate(state["priv"], ciphertext)  
 
     METHODS = {
         "RSA": {"init": _init_rsa, "finalize": _finalize_rsa},
