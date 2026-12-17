@@ -54,11 +54,12 @@ def handle_handshake(conn, packet):
             priv,pub,t,sz = mlkem.generate_kyber_keypair()
 
         state["priv"] = priv
+        
         resp = {
             "type": "HANDSHAKE", "method": method, "step": "SERVER_PUB", "pub_key": pub,
+            "client_id": client_id,
             "metrics": {"gen_time_ms": round(t, 2), "pub_size_bytes": sz}
         }
-    
     elif step == "FINALIZE":
         # HATA DÜZELTME 1: method'u state'ten alıyoruz
         method = state.get("method")
@@ -78,9 +79,10 @@ def handle_handshake(conn, packet):
         total_t = (time.perf_counter() - state.get("t_start", time.perf_counter())) * 1000
         resp = {
             "type": "HANDSHAKE_OK", "method": method,
+            "client_id": client_id,
             "metrics": {"handshake_time_ms": round(total_t, 2), "incoming_bytes": len(str(payload))}
         }
-        
+    
     conn.sendall((json.dumps(resp) + "\n").encode('utf-8'))
 
 def handle_client(conn, addr):
