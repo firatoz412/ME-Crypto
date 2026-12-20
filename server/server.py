@@ -16,7 +16,7 @@ from app.services.ecc_service.ecc import EccService as ecc
 from app.services.ml_kem_service.kyber import MLKemService as mlkem
 
 
-from app.services.manual_crypto_service import ManualCryptoService as mcs
+from app.services.kripto_service.manual_crypto_service import ManualCryptoService as mcs
 
 #HOST = '172.17.9.163'
 HOST = '0.0.0.0'
@@ -54,7 +54,7 @@ def handle_handshake(conn, packet):
             priv,pub,t,sz = mlkem.generate_kyber_keypair()
 
         state["priv"] = priv
-        
+         
         resp = {
             "type": "HANDSHAKE", "method": method, "step": "SERVER_PUB", "pub_key": pub,
             "client_id": client_id,

@@ -28,6 +28,8 @@ function initiateHandshake(method) {
     clientSession.aes_key_bytes = null;
     currentHandshake.status = "NOT_STARTED";
     appendSystemMessage(`[!] ${method} El Sıkışması Başlatılıyor...`);
+
+    currentHandshake.t0 = performance.now();
     socket.emit("handshake", {
         method: method,
         step: "INIT"
@@ -37,8 +39,9 @@ function initiateHandshake(method) {
 socket.on("handshake_response", async (data) => {
     if (data.step === "SERVER_PUB") {
         appendSystemMessage(`[${data.method}] Sunucu açık anahtarı alındı (${data.metrics.pub_size_bytes} byte). El sıkışma tamamlanıyor...`);
-
+        currentHandshake.srvBytes = new TextEncoder().encode(data.pub_key).length;
         const handler = HANDSHAKE_HANDLERS[data.method];
+        const c0 = performance.now();
         if (!handler) {
             appendSystemMessage(`[!] ${data.method} henüz entegre edilmedi.`);
             return;
@@ -47,6 +50,8 @@ socket.on("handshake_response", async (data) => {
         let payload;
         try {
             payload = await handler(data.pub_key);
+            currentHandshake.clientMs = performance.now() - c0;
+            currentHandshake.cliBytes = new TextEncoder().encode(payload).length;
         } catch (e) {
             clientSession.aes_key_bytes = null;
             appendSystemMessage(`[X] ${data.method} istemci hatası: ${e.message}`);
@@ -57,7 +62,10 @@ socket.on("handshake_response", async (data) => {
     } else if (data.step === "OK") {
         currentHandshake.status = "SECURE";
         currentHandshake.method = data.method;
+        const total = performance.now() - currentHandshake.t0;
+        appendSystemMessage(`[ÖLÇÜM] istemci: ${currentHandshake.clientMs.toFixed(2)} ms, toplam: ${total.toFixed(2)} ms`);
         appendSystemMessage(`[✓] ${data.method} ve AES-128 tüneli kuruldu! Süre: ${data.metrics.handshake_time_ms} ms`);
+        appendSystemMessage(`sunucu→istemci: ${currentHandshake.srvBytes} bayt, istemci→sunucu: ${currentHandshake.cliBytes} bayt`)
 
     } else if (data.step === "ERROR") {
         clientSession.aes_key_bytes = null;

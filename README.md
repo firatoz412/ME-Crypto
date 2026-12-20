@@ -51,3 +51,20 @@ Projenin Temel Amacı ve Özellikleri:
       NOT:Sunucu ve istemci aynı ağa bağlı olmlılar.
 
    3.Güvenli veya güvensiz mod seçimini yaparak mesajlaşabilirsiniz.
+
+
+   Test Sınıfları Hakkında:
+
+      ->Handshake ölçümlerini bir csv dosyasında tutuyoruz.Her handshakete yeni satır ölçümleri eklenir.(metrics_log.csv).Bu dosya githubda sabittir.Normalde üzerine yazılır.
+
+      protokol_olcum.py
+         ->4 yöntem için ölçümleri handshake_metrics adındaki tabloda tutar
+         ->method,anahtar üretme süresi,sunucu açık anahtarı,istemci payload,toplam payload bytes,created_at alanlarını doldurur.
+
+      mesaj_tes.py
+         ->aynı mesaj,aes anahtarı ve ıv vektörü kullanılarak manuel ve hazır kütüphane karşılaştırması için kullanıyoruz.
+         ->aes de aynı iv ve aes anahtarı aynı düz metni şifreleyerek aynı ciphertext edlde edilir.Raporda test gösterildi.
+
+      plot_metric.py
+         ->Handshake ölçümlerini bir csv'de tutuyoruz bu sınıftada csv'yi okuyoruz son 10 ölçümün ortalamasını matplotlib ile tabloya yazdırıyoruz.
+         ->her yöntem için 10 ölçüm ortalaması yapılmıştır.(olcum_tablolari.png'de.)

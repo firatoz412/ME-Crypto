@@ -3,8 +3,8 @@ from flask import render_template, Blueprint, request,session
 from flask_socketio import emit,join_room
 
 from app import socketio
-from app.services.handshake_service import HandshakeService
-from app.services.message_service import MessageService
+from app.services.handshake_service.handshake_service import HandshakeService
+from app.services.message_service.message_service import MessageService
 
 import time
 import traceback
@@ -14,6 +14,7 @@ from app.services.test_service.rsa_test import RsaTestService
 from app.services.test_service.ecc_test import ECCTestService
 from app.services.test_service.dh_test import DHTestService
 from app.services.test_service.kyber_test import KyberTestService
+from app.services.test_service.metrics_log import record
 
 main_bp = Blueprint('main', __name__)
 
@@ -141,7 +142,9 @@ def handle_handshake_event(data):
         payload = data.get("payload")
 
         try:
+            f0 = time.perf_counter()
             aes_key = HandshakeService.finalize_handshake(method, state, payload)
+            finalize_ms = (time.perf_counter() - f0) * 1000
 
             if len(aes_key) != 16:
                 raise ValueError("AES anahtarı 16 bayt olmalı.")
@@ -156,7 +159,7 @@ def handle_handshake_event(data):
 
         print(
             f"[✓] [{client_id}] {method} El Sıkışması Bitti: "
-            f"{handshake_time:.2f} ms"
+            f"{handshake_time:.2f} ms (sunucu finalize: {finalize_ms:.3f} ms)"
         )
         
         #ölçümler
@@ -167,11 +170,20 @@ def handle_handshake_event(data):
             client_payload=payload,
         )
 
+        record(
+            method,
+            state["gen_time_ms"],
+            handshake_time - state["gen_time_ms"],   #değişim = toplam - üretim
+            finalize_ms,
+            len(state["pub_key"].encode("utf-8")),
+            len((payload or "").encode("utf-8")),
+        )
         emit("handshake_response", {
             "step": "OK",
             "method": method,
             "metrics": {
                 "handshake_time_ms": round(handshake_time, 2),
+                "finalize_ms":round(finalize_ms,3),
                 "incoming_bytes": len(payload or ""),
             },
         })

@@ -1,0 +1,2 @@
+method,gen_ms,exchange_ms,finalize_ms,srv_bytes,cli_bytes
+RSA,660.696,36.669,28.987,518,344
