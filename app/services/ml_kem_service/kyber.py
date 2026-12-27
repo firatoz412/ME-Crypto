@@ -28,6 +28,9 @@ class MLKemService:
         gen_time = (end_time - start_time)*1000
         pub_b64 = base64.b64encode(public_key).decode('utf-8')
         pub_size = len(pub_b64.encode('utf-8'))
+        print("Kyber açık anahtar:", len(public_key), "bayt")#1184
+        print("Kyber gizli anahtar:", len(private_key), "bayt")#2400
+        print("Gönderilen Base64:", pub_size, "bayt")#1580
         return private_key,pub_b64,gen_time,pub_size
     
     
@@ -41,6 +44,8 @@ class MLKemService:
     @classmethod
     def kyber_decapsulate(cls,private_key: bytes, ciphertext: bytes) -> bytes:
         shared_secret = ml_kem_768.decaps(private_key, ciphertext)
+        print("Ciphertext:", len(ciphertext), "bayt")# 1088
+        print("Ortak sır:", len(shared_secret), "bayt")# 32 (HKDF sonrası AES: 16)
         return cls.kyber_to_aes_key(shared_secret)
     
     

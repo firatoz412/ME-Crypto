@@ -32,7 +32,7 @@ class EccService:
             raise ValueError("Sıfırın modüler tersi yok")
         return pow(val, m - 2, m)
 
-    @classmethod
+    @classmethod#(x,y) denklemi sağlıyor mu?
     def _is_on_curve(cls, pt) -> bool:
         if pt is None:
             return False
@@ -43,7 +43,7 @@ class EccService:
         rhs = cls._mod(x * x * x + A * x + B)
         return lhs == rhs
 
-    @classmethod
+    @classmethod #bir noktayı kendisiyle topla
     def _point_double(cls, pt):
         if pt is None:
             return None
@@ -55,7 +55,7 @@ class EccService:
         y3 = cls._mod(lam * (x - x3) - y)
         return (x3, y3)
 
-    @classmethod
+    @classmethod #iki farklı noktayı topla
     def _point_add(cls, p1, p2):
         if p1 is None:
             return p2
@@ -72,7 +72,7 @@ class EccService:
         y3 = cls._mod(lam * (x1 - x3) - y1)
         return (x3, y3)
 
-    @classmethod
+    @classmethod #k.nokta
     def _scalar_mul(cls, k: int, pt):
         scalar = k % N
         if scalar == 0 or pt is None:
@@ -86,19 +86,23 @@ class EccService:
             scalar >>= 1
         return acc
 
-    @classmethod
+    @classmethod #0x04 + x + y  -> 91 byte DER
     def _export_spki_der(cls, pub_pt: tuple[int, int]) -> bytes:
         x, y = pub_pt
         raw_point = b"\x04" + x.to_bytes(32, "big") + y.to_bytes(32, "big")
+        print("------------------------------------------------")
+        print("ECC ham açık anahtar:", len(raw_point), "bayt") #65 bayt          
+        print("DER:", len(P256_SPKI_HEADER + raw_point), "bayt")#91 bayt   
+        print("------------------------------------------------")
         return P256_SPKI_HEADER + raw_point
 
-    @classmethod
+    @classmethod#DER'i base64'e çevirir.
     def _export_spki_pem(cls, pub_pt: tuple[int, int]) -> str:
         der = cls._export_spki_der(pub_pt)
         b64 = base64.encodebytes(der).decode("ascii").strip()
         return f"-----BEGIN PUBLIC KEY-----\n{b64}\n-----END PUBLIC KEY-----"
 
-    @classmethod
+    @classmethod #DER'in son 65 baytından (x,y) çıkarır. eğri üzerinde mi doğrular.
     def _parse_spki_der(cls, der: bytes) -> tuple[int, int]:
         if len(der) < 65:
             raise ValueError("Geçersiz SPKI anahtarı")
@@ -112,7 +116,7 @@ class EccService:
             raise ValueError("Açık anahtar noktası P-256 eğrisinde değil")
         return pt
 
-    @classmethod
+    @classmethod #gizli a'yı üretiyoruz ,a.G ve PEM
     def generate_ecc_keypair(cls):
         start_time = time.perf_counter()
         priv_key = secrets.randbelow(N - 1) + 1

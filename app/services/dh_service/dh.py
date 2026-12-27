@@ -34,6 +34,8 @@ class DhService:
         private_key = int.from_bytes(os.urandom(32), "big")#256 bit gizli sayı b
         public_key = pow(cls.G, private_key, cls.P)#B = g^b mod p
         pub_hex = hex(public_key)[2:]
+        print("DH ham açık anahtar:", len(public_key.to_bytes(256, "big")), "bayt")  # 256
+        print("Gönderilen hex metin:", len(pub_hex), "bayt")                         # en fazla 512
         gen_time = (time.perf_counter() - start) * 1000
         return private_key, pub_hex, gen_time, len(pub_hex.encode("utf-8"))
 

@@ -69,9 +69,11 @@ def handle_handshake(conn, packet):
             cipher_bytes = base64.b64decode(payload)
             clients[conn]["aes_key"] = rsa.decrypt_aes_key(state["priv"], cipher_bytes)
         elif method == "ECC":
-            clients[conn]["aes_key"] = ecc.ecc_shared_key(state["priv"], payload)
+            client_pub = ecc.load_ecc_public_key(payload)
+            clients[conn]["aes_key"] = ecc.ecc_shared_key(state["priv"], client_pub)
         elif method == "DH":
-            clients[conn]["aes_key"] = dh.shared_key(state["priv"], payload)
+            client_pub = dh.load_public_key(payload)
+            clients[conn]["aes_key"] = dh.shared_key(state["priv"], client_pub)
         elif method == "KYBER":
             ciphertext = base64.b64decode(payload, validate=True)
             clients[conn]["aes_key"] = mlkem.kyber_decapsulate(state["priv"], ciphertext)
@@ -133,7 +135,8 @@ def handle_client(conn, addr):
                                     }
                                 oc.sendall((json.dumps(out) + "\n").encode('utf-8'))
     except Exception:
-        pass
+            import traceback
+            traceback.print_exc()
     finally:
         with client_lock:
             if conn in clients:
