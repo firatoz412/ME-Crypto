@@ -349,7 +349,7 @@ async function renderIncomingMessage(data) {
         displayText = "[Geçersiz dosya engellendi]";
     }
 
-    const tagText = isEncrypted ? `AES-128 (${data.cipher_preview || 'Şifreli'})` : "Açık Metin";
+    const tagText = isEncrypted ? `AES-128` : "Açık Metin";
     const sender = escapeHtml(data.sender || data.server || 'Bilinmeyen');
 
     const body = fileInfo
